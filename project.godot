@@ -1,0 +1,20 @@
+; Engine configuration file.
+; This file is best maintained by the Godot editor, but it is safe to
+; edit by hand when necessary.  See the documentation for a complete
+; reference of available settings.
+
+config_version=4
+
+[application]
+config/name="Worlds Adrift Clone"
+run/main_scene="res://Main.tscn"
+config/icon="res://icon.png"
+
+[rendering]
+environment/default_environment="res://default_env.tres"
+
+[physics]
+common/enable_pause_while_idle=true
+
+[network]
+default_server_port=4242

@@ -1,0 +1,7 @@
+[gd_resource type="Environment" load_steps=2 format=2]
+
+# Simple sky environment used by the root scene.  The background mode 0
+# corresponds to a clear color.
+
+background_mode = 0
+background_color = Color(0.6, 0.8, 1.0, 1.0)
