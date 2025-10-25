@@ -32,6 +32,34 @@ demonstrating how such mechanics can be implemented in Godot 3.5.
   `Left Mouse` to fire, `Right Mouse` to release, and `Shift/Ctrl` for
   reeling.
 
+* **Main menu & settings:**  When the project starts you are greeted by
+  a simple main menu with **Start Game**, **Settings** and **Quit**
+  options.  The settings menu allows you to adjust the global audio
+  volume and can be accessed both from the main menu and in‑game via
+  `Esc`/`Interact`.  The menu scenes are written in GDScript and use
+  Godot’s UI nodes for layout.
+
+* **Persistent spawn positions:**  The server remembers where each
+  player disconnected and respawns them at the same location when they
+  reconnect.  The `NetworkManager` stores the last known position of
+  each peer in a dictionary and applies it when spawning new players.
+
+* **Ship piloting:**  A simple ship (`Ship.tscn`) has been added to
+  the world.  Players can walk up to its helm and press **E** (or
+  gamepad **X/Square**) to take control.  While piloting, movement
+  input is forwarded to the ship via RPCs and the ship responds to
+  impulses on the server.  Press **E** again to release the helm and
+  return to normal movement.  This mechanic demonstrates how to
+  implement shared physics objects and player interaction in a
+  networked context.
+
+* **Dedicated server script:**  A headless entry point (`server.gd`)
+  makes it easy to run the game as a dedicated server.  When run with
+  the Godot headless binary it loads the main scene, starts the
+  network server and manages player spawn persistence.  This allows
+  clients to connect to a always‑on host without running a full
+  graphical client on the server machine.
+
 ## Getting Started
 
 1. **Install Godot 3.5:**  Download the Godot 3.5 editor (standard or
@@ -45,11 +73,14 @@ demonstrating how such mechanics can be implemented in Godot 3.5.
 3. **Open the project:**  Launch Godot 3.5 and choose *Import/Export > Open*
    to browse to the project folder.  The engine will read the
    `project.godot` file and import the assets.
-4. **Run locally:**  Press **F5** in the editor to run the game.  Use the
-   buttons described above to move, jump and grapple.  To host a network
-   session, open the console and type `network create_server()` in the
-   **Remote** tab, then connect other clients via `network join_server("IP")`.
-   Alternatively, you can expose UI buttons or add script calls to do this.
+4. **Run locally:**  Press **F5** in the editor to run the game.  You will
+   see the main menu; choose **Start Game** to load the world and
+   automatically start a server on the default port (4242).  Use the
+   movement, jumping and grappling controls described above.  The
+   settings menu can be opened from the main menu or by pressing
+   **Esc/E** during gameplay.  Additional peers can connect to your
+   session by running the project and calling `join_server("IP")` from
+   their own `NetworkManager` (see `network_manager.gd`).
 
 ### Building a standalone executable
 
@@ -70,6 +101,14 @@ worlds_adrift_clone/
 ├── network_manager.gd     – Handles hosting, joining and player spawning
 ├── player.tscn            – Player character scene
 └── player.gd              – Player movement, grappling and networking logic
+├── MainMenu.tscn          – Main menu UI
+├── main_menu.gd           – Logic for the main menu buttons
+├── SettingsMenu.tscn      – Settings menu UI
+├── settings_menu.gd       – Logic for adjusting audio volume and returning
+├── Ship.tscn              – A simple piloted ship with a helm marker
+├── ship.gd                – Rigid body script for piloted ships
+├── helm.gd                – Marker script used to identify ship helms
+└── server.gd              – Entry point for running a dedicated server
 ```
 
 The code and scenes are heavily commented to aid comprehension.  Feel free to

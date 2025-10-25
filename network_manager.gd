@@ -19,10 +19,24 @@ export(Vector3) var spawn_position = Vector3(0, 5, 0)
 # Keep track of spawned player nodes by peer ID.
 var players = {}
 
+# Map of peer IDs to their last known positions.  When a player
+# disconnects we store their position here so that on reconnect they
+# spawn where they left off.  Keys are peer IDs and values are
+# Vector3 coordinates.
+var last_positions: Dictionary = {}
+
 func _ready() -> void:
-    # Listen for disconnection events so we can clean up players.  Server
-    # callbacks are registered when creating the server in `create_server()`.
-    pass
+    # By default start a server when this scene becomes active.  In
+    # standalone headless mode server.gd also calls create_server(), so
+    # this will simply return early when a server already exists.
+    if get_tree().is_network_server() or get_tree().get_network_unique_id() == 1:
+        # If no network peer exists then create a new server.  This
+        # occurs when starting the game from the MainMenu in single
+        # player/host mode.
+        if get_tree().network_peer == null:
+            create_server()
+    # Otherwise, if this instance is a client, wait for join_server() to
+    # be called from the UI.
 
 func create_server(port: int = 4242) -> void:
     """
@@ -73,6 +87,10 @@ func _on_peer_connected(id: int) -> void:
 func _on_peer_disconnected(id: int) -> void:
     # Clean up disconnected players locally.
     if players.has(id):
+        # Record the player's last position before freeing so we can
+        # respawn them at the same location if they reconnect.
+        var pos = players[id].global_transform.origin
+        last_positions[id] = pos
         players[id].queue_free()
         players.erase(id)
 
@@ -91,5 +109,10 @@ func _spawn_player(id: int) -> void:
     # Assign the network master.  The controlling peer will own the node.
     p.set_network_master(id)
     # Offset spawn position slightly based on the peer ID to avoid overlap.
-    p.global_transform.origin = spawn_position + Vector3(id * 2, 0, 0)
+    # If this peer has a saved last position, spawn there.  Otherwise
+    # offset from the default spawn position to avoid overlap.
+    if last_positions.has(id):
+        p.global_transform.origin = last_positions[id]
+    else:
+        p.global_transform.origin = spawn_position + Vector3(id * 2, 0, 0)
     players[id] = p

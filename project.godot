@@ -7,7 +7,7 @@ config_version=4
 
 [application]
 config/name="Worlds Adrift Clone"
-run/main_scene="res://Main.tscn"
+run/main_scene="res://MainMenu.tscn"
 config/icon="res://icon.png"
 
 [rendering]

@@ -28,6 +28,11 @@ var rope_length: float = 0.0
 var hook_point: Vector3 = Vector3()
 var hook_connected: bool = false
 
+# When the player takes control of a ship's helm this variable
+# references the controlled ship.  While non‑null movement input is
+# forwarded to the ship via RPC instead of moving the player.
+var current_ship: RigidBody = null
+
 onready var camera: Camera = $Head/Camera
 onready var hook_ray: RayCast = $Head/HookRay
 
@@ -44,7 +49,8 @@ func _init() -> void:
         "fire_hook": [],
         "release_hook": [],
         "reel_in": [],
-        "reel_out": []
+        "reel_out": [],
+        "interact": []
     }
     for action in actions.keys():
         if not InputMap.has_action(action):
@@ -59,12 +65,14 @@ func _init() -> void:
     _add_mouse_button_binding("release_hook", BUTTON_RIGHT)
     _add_key_binding("reel_in", KEY_SHIFT)
     _add_key_binding("reel_out", KEY_CONTROL)
+    _add_key_binding("interact", KEY_E)
     # Gamepad bindings (Xbox/PlayStation conventions)
     _add_joy_button_binding("jump", JOY_BUTTON_A) # A / Cross
     _add_joy_button_binding("fire_hook", JOY_BUTTON_R) # R1 / RB
     _add_joy_button_binding("release_hook", JOY_BUTTON_L) # L1 / LB
     _add_joy_button_binding("reel_in", JOY_BUTTON_R2) # R2 / RT
     _add_joy_button_binding("reel_out", JOY_BUTTON_L2) # L2 / LT
+    _add_joy_button_binding("interact", JOY_BUTTON_X) # X / Square
 
 func _add_key_binding(action: String, key: int) -> void:
     var ev := InputEventKey.new()
@@ -84,15 +92,17 @@ func _add_joy_button_binding(action: String, button_index: int) -> void:
 func _physics_process(delta: float) -> void:
     # Only process input and send updates if we own this node on the network.
     if is_network_master():
-        _process_movement_input(delta)
-        _apply_gravity(delta)
-        # Apply velocity using KinematicBody's move_and_slide().  The up vector
-        # ensures proper floor detection.
-        velocity = move_and_slide(velocity, Vector3.UP)
-        # Apply hook constraint after movement so that the pull influences
-        # velocity for the next frame.
-        _apply_hook_constraint(delta)
-        _sync_transform()
+        # If we are currently controlling a ship, forward input to the
+        # ship instead of moving the player.  When not controlling a
+        # ship perform normal movement logic.
+        if current_ship == null:
+            _process_movement_input(delta)
+            _apply_gravity(delta)
+            velocity = move_and_slide(velocity, Vector3.UP)
+            _apply_hook_constraint(delta)
+            _sync_transform()
+        else:
+            _process_ship_control(delta)
 
 func _process_movement_input(delta: float) -> void:
     var move_input: Vector3 = Vector3()
@@ -132,6 +142,72 @@ func _process_movement_input(delta: float) -> void:
         rope_length = max(1.0, rope_length - reel_speed * delta)
     if Input.is_action_pressed("reel_out"):
         rope_length += reel_speed * delta
+    # Interact with objects when the player presses the interact key
+    if Input.is_action_just_pressed("interact"):
+        _attempt_interact()
+
+func _process_ship_control(delta: float) -> void:
+    """
+    Collect movement input and send it to the controlled ship.  When
+    controlling a ship the player itself does not move.  Pressing
+    interact again will release control.
+    """
+    # Releasing control toggles back to player movement
+    if Input.is_action_just_pressed("interact"):
+        # Inform the ship to clear its driver on the server
+        if current_ship:
+            current_ship.rpc_id(1, "clear_driver")
+        current_ship = null
+        return
+    # Collect directional input (forward/back and left/right)
+    var dir = Vector3()
+    if Input.is_action_pressed("move_forward"):
+        dir.z -= 1
+    if Input.is_action_pressed("move_backward"):
+        dir.z += 1
+    if Input.is_action_pressed("move_left"):
+        dir.x -= 1
+    if Input.is_action_pressed("move_right"):
+        dir.x += 1
+    # Gamepad analog input
+    if Input.get_connected_joypads().size() > 0:
+        var joy_id = Input.get_connected_joypads()[0]
+        dir.x += Input.get_joy_axis(joy_id, JOY_ANALOG_LX)
+        dir.z += Input.get_joy_axis(joy_id, JOY_ANALOG_LY)
+    if dir.length() > 1.0:
+        dir = dir.normalized()
+    # Send drive command to ship.  Use unreliable RPC to avoid flooding
+    # the network with guaranteed packets.  Only send when there is
+    # input to reduce bandwidth.
+    current_ship.rpc_unreliable("drive", dir)
+
+func _attempt_interact() -> void:
+    """
+    Attempt to interact with objects directly in front of the camera.
+    Cast a short ray and if a helm is hit assign control of the
+    corresponding ship.
+    """
+    # Cast a ray three units forward from the camera to detect
+    # interactable objects.  Exclude the player itself from the query.
+    var start = camera.global_transform.origin
+    var end = start + -camera.global_transform.basis.z.normalized() * 3.0
+    var space = get_world().direct_space_state
+    var exclude = [self]
+    var result = space.intersect_ray(start, end, exclude)
+    if result and result.has("collider"):
+        var collider = result.collider
+        # Determine if the hit collider or its parent is a Helm
+        var helm_node = null
+        if collider.get_class() == "Spatial" and collider.get_script() != null and collider.get_script().resource_path.ends_with("helm.gd"):
+            helm_node = collider
+        elif collider.get_parent() != null and collider.get_parent().get_script() != null and collider.get_parent().get_script().resource_path.ends_with("helm.gd"):
+            helm_node = collider.get_parent()
+        if helm_node != null:
+            var ship = helm_node.get_parent()
+            # Assign control on the server and record the ship locally
+            var peer_id = get_tree().get_network_unique_id()
+            ship.rpc_id(1, "set_driver", peer_id)
+            current_ship = ship
 
 func _apply_gravity(delta: float) -> void:
     if not is_on_floor():

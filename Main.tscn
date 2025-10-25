@@ -1,9 +1,11 @@
-[gd_scene load_steps=6 format=2]
+[gd_scene load_steps=8 format=2]
 
 ; Root scene that assembles the environment, islands and network manager.
 
 [ext_resource path="res://network_manager.tscn" type="PackedScene" id=1]
 [ext_resource path="res://floating_island.tscn" type="PackedScene" id=2]
+[ext_resource path="res://SettingsMenu.tscn" type="PackedScene" id=3]
+[ext_resource path="res://Ship.tscn" type="PackedScene" id=4]
 
 [node name="Main" type="Spatial"]
 
@@ -22,6 +24,12 @@ transform = Transform( Basis( 1, 0, 0, 0, 1, 0, 0, 0, 1 ), Vector3( 40, 5, 40 ) 
 
 [node name="Island3" parent="Islands" instance=ExtResource(2)]
 transform = Transform( Basis( 1, 0, 0, 0, 1, 0, 0, 0, 1 ), Vector3( -40, 3, -30 ) )
+
+[node name="Ship" parent="." instance=ExtResource(4)]
+transform = Transform( Basis( 1, 0, 0, 0, 1, 0, 0, 0, 1 ), Vector3( 0, 6, 20 ) )
+
+[node name="SettingsMenu" parent="." instance=ExtResource(3)]
+visible = false
 
 [sub_resource type="Environment" id=1]
 background_mode = 0
